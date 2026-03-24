@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analyse Tournees</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            background: #f0f4f8; color: #1a2332; min-height: 100vh;
+        }
+        .header {
+            background: #1F4E79; color: white;
+            padding: 20px 0; box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        }
+        .header-inner {
+            max-width: 900px; margin: 0 auto; padding: 0 24px;
+            display: flex; align-items: center; gap: 16px;
+        }
+        .header h1 { font-size: 22px; font-weight: 600; }
+        .header .sub { opacity: 0.7; font-size: 14px; margin-top: 2px; }
+        .logo {
+            width: 40px; height: 40px; background: white; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; color: #1F4E79; font-size: 18px;
+        }
+        .container { max-width: 900px; margin: 0 auto; padding: 32px 24px; }
+
+        .upload-zone {
+            background: white; border: 2px dashed #b0c4d8; border-radius: 16px;
+            padding: 48px 32px; text-align: center; cursor: pointer; transition: all 0.2s;
+        }
+        .upload-zone:hover, .upload-zone.dragover {
+            border-color: #1F4E79; background: #f0f6fc;
+        }
+        .upload-zone.processing {
+            border-color: #e8a820; background: #fef9ee; pointer-events: none;
+        }
+        .upload-icon { font-size: 48px; margin-bottom: 16px; }
+        .upload-zone h2 { font-size: 18px; margin-bottom: 8px; color: #1F4E79; }
+        .upload-zone p { color: #6b7c8d; font-size: 14px; }
+        .upload-zone input[type="file"] { display: none; }
+
+        .btn {
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 12px 24px; border-radius: 8px; font-size: 14px;
+            font-weight: 600; border: none; cursor: pointer; transition: all 0.15s;
+            text-decoration: none; color: white;
+        }
+        .btn-primary { background: #1F4E79; }
+        .btn-primary:hover { background: #163b5c; }
+        .btn-success { background: #16a34a; }
+        .btn-success:hover { background: #138a3e; }
+
+        .results { display: none; margin-top: 32px; }
+        .results.show { display: block; }
+        .card {
+            background: white; border-radius: 12px; padding: 24px;
+            margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        .card h3 {
+            font-size: 16px; color: #1F4E79; margin-bottom: 16px;
+            display: flex; align-items: center; gap: 8px;
+        }
+
+        .stats-row {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 12px; margin-bottom: 20px;
+        }
+        .stat-box {
+            background: white; border-radius: 12px; padding: 16px;
+            text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+        }
+        .stat-box .value { font-size: 28px; font-weight: 700; color: #1F4E79; }
+        .stat-box .label {
+            font-size: 12px; color: #6b7c8d; margin-top: 4px;
+            text-transform: uppercase; letter-spacing: 0.5px;
+        }
+        .stat-box.highlight { background: #1F4E79; }
+        .stat-box.highlight .value { color: white; }
+        .stat-box.highlight .label { color: rgba(255,255,255,0.7); }
+
+        .dept-table { width: 100%; border-collapse: collapse; }
+        .dept-table th {
+            text-align: left; padding: 10px 12px; font-size: 12px;
+            text-transform: uppercase; letter-spacing: 0.5px;
+            color: #6b7c8d; border-bottom: 2px solid #e5eaf0;
+        }
+        .dept-table td {
+            padding: 10px 12px; border-bottom: 1px solid #f0f4f8; font-size: 14px;
+        }
+        .dept-table tr:hover td { background: #f8fafc; }
+
+        .bar-cell { display: flex; align-items: center; gap: 8px; }
+        .bar {
+            height: 20px; background: linear-gradient(90deg, #2E75B6, #5ba3e0);
+            border-radius: 4px; min-width: 4px; transition: width 0.5s ease;
+        }
+        .bar-label { font-size: 13px; font-weight: 600; color: #1F4E79; white-space: nowrap; }
+        .dept-code {
+            font-weight: 700; color: #1F4E79; background: #e8f0f8;
+            padding: 2px 8px; border-radius: 4px; font-size: 13px;
+        }
+
+        .spinner {
+            display: inline-block; width: 24px; height: 24px;
+            border: 3px solid #e8a820; border-top-color: transparent;
+            border-radius: 50%; animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .download-area { text-align: center; padding: 20px; }
+        .error-msg {
+            background: #fef2f2; color: #991b1b; padding: 16px;
+            border-radius: 8px; margin-top: 16px; display: none;
+        }
+        .error-msg.show { display: block; }
+        .fade-in { animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-inner">
+            <div class="logo">T</div>
+            <div>
+                <h1>Analyse Tournees</h1>
+                <div class="sub">Urology Home Care</div>
+            </div>
+        </div>
+    </div>
+    <div class="container">
+        <div class="upload-zone" id="uploadZone">
+            <div class="upload-icon">📂</div>
+            <h2>Deposer le previsionnel de tournees</h2>
+            <p>Fichier .xlsx — glisser-deposer ou cliquer pour parcourir</p>
+            <input type="file" id="fileInput" accept=".xlsx">
+        </div>
+        <div class="error-msg" id="errorMsg"></div>
+        <div class="results" id="results">
+            <div class="stats-row fade-in" id="statsRow"></div>
+            <div class="card fade-in">
+                <h3>Repartition par departement</h3>
+                <table class="dept-table">
+                    <thead><tr>
+                        <th>Dept</th><th>Nom</th><th>Creneaux</th>
+                        <th style="width:50%">% du temps terrain</th>
+                    </tr></thead>
+                    <tbody id="deptBody"></tbody>
+                </table>
+            </div>
+            <div class="card fade-in">
+                <div class="download-area">
+                    <button class="btn btn-success" id="downloadBtn">
+                        Telecharger l'analyse Excel
+                    </button>
+                    <p style="margin-top:12px;font-size:13px;color:#6b7c8d">
+                        3 onglets : Synthese | Matrice mensuelle | Non identifies
+                    </p>
+                </div>
+            </div>
+            <div style="text-align:center;margin-top:12px">
+                <button class="btn btn-primary" onclick="resetUpload()">Analyser un autre fichier</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+// ── Data ──
+const VALID_DEPTS = new Set();
+for (let i = 1; i <= 95; i++) VALID_DEPTS.add(String(i).padStart(2, '0'));
+
+const DEPT_NAMES = {
+    '01':'Ain','02':'Aisne','03':'Allier','04':'Alpes-de-Haute-Provence',
+    '05':'Hautes-Alpes','06':'Alpes-Maritimes','07':'Ardeche','08':'Ardennes',
+    '09':'Ariege','10':'Aube','11':'Aude','12':'Aveyron',
+    '13':'Bouches-du-Rhone','14':'Calvados','15':'Cantal','16':'Charente',
+    '17':'Charente-Maritime','18':'Cher','19':'Correze','21':"Cote-d'Or",
+    '22':"Cotes-d'Armor",'23':'Creuse','24':'Dordogne','25':'Doubs',
+    '26':'Drome','27':'Eure','28':'Eure-et-Loir','29':'Finistere',
+    '30':'Gard','31':'Haute-Garonne','32':'Gers','33':'Gironde',
+    '34':'Herault','35':'Ille-et-Vilaine','36':'Indre','37':'Indre-et-Loire',
+    '38':'Isere','39':'Jura','40':'Landes','41':'Loir-et-Cher',
+    '42':'Loire','43':'Haute-Loire','44':'Loire-Atlantique','45':'Loiret',
+    '46':'Lot','47':'Lot-et-Garonne','48':'Lozere','49':'Maine-et-Loire',
+    '50':'Manche','51':'Marne','52':'Haute-Marne','53':'Mayenne',
+    '54':'Meurthe-et-Moselle','55':'Meuse','56':'Morbihan','57':'Moselle',
+    '58':'Nievre','59':'Nord','60':'Oise','61':'Orne',
+    '62':'Pas-de-Calais','63':'Puy-de-Dome','64':'Pyrenees-Atlantiques',
+    '65':'Hautes-Pyrenees','66':'Pyrenees-Orientales','67':'Bas-Rhin',
+    '68':'Haut-Rhin','69':'Rhone','70':'Haute-Saone','71':'Saone-et-Loire',
+    '72':'Sarthe','73':'Savoie','74':'Haute-Savoie','75':'Paris',
+    '76':'Seine-Maritime','77':'Seine-et-Marne','78':'Yvelines',
+    '79':'Deux-Sevres','80':'Somme','81':'Tarn','82':'Tarn-et-Garonne',
+    '83':'Var','84':'Vaucluse','85':'Vendee','86':'Vienne',
+    '87':'Haute-Vienne','88':'Vosges','89':'Yonne','90':'Territoire de Belfort',
+    '91':'Essonne','92':'Hauts-de-Seine','93':'Seine-Saint-Denis',
+    '94':'Val-de-Marne','95':"Val-d'Oise",
+};
+
+const CITY_DEPT = {
+    'CAEN':'14','HEROUVILLE':'14','LISIEUX':'14','VIRE':'14','BRETTEVILLE':'14',
+    'COUTANCE':'14','BAYEUX':'14',
+    'RENNES':'35','ST GREGOIRE':'35','FOUGERES':'35','VITRE':'35',
+    'ST MALO':'35','MONTGERMONT':'35','DINAN':'35','ST HELIER':'35',
+    'NANTES':'44','REZE':'44','ST NAZAIRE':'44',
+    'BREST':'29','QUIMPER':'29','MORLAIX':'29','DOUARNENEZ':'29',
+    'ROSCOFF':'29','LANDIVISIAU':'29',
+    'VANNES':'56','LORIENT':'56','PLOERMEL':'56','QUEVEN':'56','PONTIVY':'56',
+    'AVRANCHES':'50','ST LO':'50','GRANVILLE':'50','CHERBOURG':'50',
+    'VALDALLIERE':'50','COUTANCES':'50',
+    'ANGERS':'49','CHOLET':'49','SAUMUR':'49','TRELAZE':'49',
+    'LE MANS':'72','YVRE L EVEQUE':'72',
+    'LAVAL':'53','MAYENNE':'53','CHATEAU GONTIER':'53',
+    'FLERS':'61','ARGENTAN':'61','ALENCON':'61',
+    'ROUEN':'76','LE HAVRE':'76','ELBEUF':'76',
+    'ST BRIEUC':'22','PLERIN':'22','LANNION':'22',
+    'NIORT':'79','CHAURAY':'79','BESSINE':'79','BRESSUIRE':'79',
+    'PARTHENAY':'79','ST SYMPHORIEN':'79',
+    'LA ROCHE SUR YON':'85','SABLES':'85','AIZENAY':'85',
+    'ST GILLES':'85','OUDAIRIES':'85',
+    'LYON':'69','VILLEURBANNE':'69',
+    'MARSEILLE':'13','AIX EN PROVENCE':'13',
+    'TOULOUSE':'31','BORDEAUX':'33',
+    'STRASBOURG':'67','COLMAR':'68',
+    'MONTPELLIER':'34','NIMES':'30',
+    'LILLE':'59','AMIENS':'80',
+    'GRENOBLE':'38','CHAMBERY':'73','ANNECY':'74',
+    'CLERMONT':'63','LIMOGES':'87',
+    'POITIERS':'86','TOURS':'37','ORLEANS':'45','BOURGES':'18',
+    'DIJON':'21','BESANCON':'25','METZ':'57','NANCY':'54',
+    'REIMS':'51','TROYES':'10',
+    'PERPIGNAN':'66','PAU':'64','TARBES':'65',
+    'CHARTRES':'28','BLOIS':'41',
+    'VALENCE':'26','PRIVAS':'07',
+    'MACON':'71','NEVERS':'58','AUXERRE':'89',
+};
+
+const ADMIN_KW = ['ADMIN','BUD','STATS','ROUTE','VISIO','FERIE','CONGE',
+    'BULLES INFO','SUIVI CONVENTIONS','SOIREE','FORMATION','REUNION','TEAM BUILDING'];
+
+const REPS = {
+    'Stephanie RONDEAU': {depts:new Set(['14','22','27','29','35','50','56','59','61','62','76','80']),tel:'06 58 48 79 06'},
+    'Pauline DA SILVA COELHO': {depts:new Set(['16','17','28','37','41','44','49','53','72','79','85','86']),tel:'07 61 56 04 09'},
+    'Jonathan PEREIRA': {depts:new Set(['03','15','18','23','36','45','63','87']),tel:'06 12 47 79 83'},
+    'Manuel BANCAREL': {depts:new Set(['09','12','19','24','31','32','33','40','46','47','64','65','81','82']),tel:'06 27 70 49 94'},
+    'Claire SPAENLE': {depts:new Set(['08','10','51','52','54','55','57','67','68','88','90']),tel:'06 72 96 11 35'},
+    'Anne-Lise DUBY': {depts:new Set(['21','25','39','58','70','71','89']),tel:'06 58 74 75 70'},
+    'Nelly LAVILLE': {depts:new Set(['01','07','26','38','42','43','69','73','74']),tel:'06 01 82 01 80'},
+    'Stephane PAULUS': {depts:new Set(['02','60','75','77','78','91','92','93','94','95']),tel:'06 24 63 63 99'},
+    'Ines MARTINEZ': {depts:new Set(['04','05','06','11','13','20','30','34','48','66','83','84']),tel:'06 46 05 05 94'},
+};
+
+const SKIP_RE = /^(MATIN|APRES[- ]?MIDI|lundi|mardi|mercredi|jeudi|vendredi|S(?:EM(?:AINE)?)?\s*\d+\s*|Semaine\s*)$/i;
+
+// ── Logic ──
+function extractDept(text) {
+    if (!text || typeof text !== 'string') return null;
+    text = text.trim();
+    if (SKIP_RE.test(text)) return null;
+
+    let clean = text.toUpperCase();
+    clean = clean.replace(/\bS(?:EM(?:AINE)?)?\s*\d+/g, '');
+    clean = clean.replace(/\d+[Hh]\d*/g, '');
+    clean = clean.replace(/\bX\s*\d+/gi, '');
+    clean = clean.replace(/\d+\s*(?:EME|ER)\b/gi, '');
+    clean = clean.replace(/\bXT\d+/g, '');
+
+    const matches = clean.match(/(?<!\d)(\d{2})(?!\d)/g);
+    if (matches) {
+        for (const m of matches) {
+            if (VALID_DEPTS.has(m)) return m;
+        }
+    }
+
+    const upper = text.toUpperCase();
+    const cities = Object.entries(CITY_DEPT).sort((a,b) => b[0].length - a[0].length);
+    for (const [city, dept] of cities) {
+        if (upper.includes(city)) return dept;
+    }
+    return null;
+}
+
+function detectCommercial(deptCounts) {
+    const found = new Set(Object.keys(deptCounts));
+    let best = null, bestScore = 0;
+    for (const [name, info] of Object.entries(REPS)) {
+        let overlap = 0;
+        for (const d of found) { if (info.depts.has(d)) overlap++; }
+        if (overlap > bestScore) { bestScore = overlap; best = name; }
+    }
+    return best;
+}
+
+function processWorkbook(wb) {
+    const visits = [];
+    for (const name of wb.SheetNames) {
+        const ws = wb.Sheets[name];
+        const month = name.trim();
+        const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+        for (let r = range.s.r; r <= range.e.r; r++) {
+            for (let c = range.s.c; c <= range.e.c; c++) {
+                const cell = ws[XLSX.utils.encode_cell({r, c})];
+                if (!cell || cell.t !== 's') continue;
+                const val = (cell.v || '').trim();
+                if (!val || SKIP_RE.test(val)) continue;
+                const isAdmin = ADMIN_KW.some(kw => val.toUpperCase().includes(kw));
+                const dept = extractDept(val);
+                if (dept) visits.push({month, dept, text: val});
+                else if (isAdmin) visits.push({month, dept: 'ADMIN', text: val});
+                else visits.push({month, dept: null, text: val});
+            }
+        }
+    }
+    return visits;
+}
+
+// ── Excel generation with ExcelJS ──
+async function generateExcel(visits, commercial) {
+    const deptCounts = {};
+    const monthDept = {};
+    const monthTotal = {};
+    const monthsOrder = [];
+
+    for (const v of visits) {
+        if (v.dept && v.dept !== 'ADMIN') {
+            deptCounts[v.dept] = (deptCounts[v.dept] || 0) + 1;
+            if (!monthDept[v.month]) monthDept[v.month] = {};
+            monthDept[v.month][v.dept] = (monthDept[v.month][v.dept] || 0) + 1;
+            monthTotal[v.month] = (monthTotal[v.month] || 0) + 1;
+            if (!monthsOrder.includes(v.month)) monthsOrder.push(v.month);
+        }
+    }
+
+    const totalField = Object.values(deptCounts).reduce((a,b) => a+b, 0);
+    const adminCt = visits.filter(v => v.dept === 'ADMIN').length;
+    const unknownCt = visits.filter(v => v.dept === null).length;
+    const totalAll = visits.length;
+    const sortedDepts = Object.entries(deptCounts).sort((a,b) => b[1] - a[1]);
+
+    const ewb = new ExcelJS.Workbook();
+
+    // ── Sheet 1: Synthese ──
+    const ws1 = ewb.addWorksheet('Synthese par Dept');
+    const hdrFill = {type:'pattern',pattern:'solid',fgColor:{argb:'FF1F4E79'}};
+    const hdrFont = {bold:true,color:{argb:'FFFFFFFF'},size:10};
+    const altFill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFD6E4F0'}};
+    const thin = {style:'thin',color:{argb:'FF000000'}};
+    const border = {top:thin,bottom:thin,left:thin,right:thin};
+
+    ws1.mergeCells('A1:E1');
+    ws1.getCell('A1').value = `Analyse Previsionnel Tournees - ${commercial || 'Commercial'}`;
+    ws1.getCell('A1').font = {bold:true,size:14,color:{argb:'FF1F4E79'}};
+
+    const headers = ['Dept','Departement','Creneaux','% Terrain','Cumul %'];
+    const hdrRow = ws1.getRow(3);
+    headers.forEach((h,i) => {
+        const c = hdrRow.getCell(i+1);
+        c.value = h; c.fill = hdrFill; c.font = hdrFont; c.border = border;
+        c.alignment = {horizontal:'center'};
+    });
+
+    let cumul = 0;
+    sortedDepts.forEach(([dept, count], i) => {
+        const pct = count / totalField;
+        cumul += pct;
+        const row = ws1.getRow(4 + i);
+        row.getCell(1).value = dept;
+        row.getCell(2).value = dept + ' - ' + (DEPT_NAMES[dept] || dept);
+        row.getCell(3).value = count;
+        row.getCell(4).value = pct; row.getCell(4).numFmt = '0.0%';
+        row.getCell(5).value = cumul; row.getCell(5).numFmt = '0.0%';
+        for (let c = 1; c <= 5; c++) {
+            row.getCell(c).border = border;
+            if (i % 2 === 1) row.getCell(c).fill = altFill;
+        }
+    });
+
+    let r = 4 + sortedDepts.length + 1;
+    ws1.getCell(`A${r}`).value = 'TOTAL TERRAIN';
+    ws1.getCell(`A${r}`).font = {bold:true};
+    ws1.getCell(`C${r}`).value = totalField;
+    ws1.getCell(`C${r}`).font = {bold:true};
+    ws1.getCell(`D${r}`).value = totalField/totalAll;
+    ws1.getCell(`D${r}`).numFmt = '0.0%';
+    r++;
+    ws1.getCell(`A${r}`).value = 'Admin/Bureau';
+    ws1.getCell(`C${r}`).value = adminCt;
+    ws1.getCell(`D${r}`).value = adminCt/totalAll;
+    ws1.getCell(`D${r}`).numFmt = '0.0%';
+    r++;
+    ws1.getCell(`A${r}`).value = 'Non identifie';
+    ws1.getCell(`C${r}`).value = unknownCt;
+    ws1.getCell(`D${r}`).value = unknownCt/totalAll;
+    ws1.getCell(`D${r}`).numFmt = '0.0%';
+    r++;
+    ws1.getCell(`A${r}`).value = 'TOTAL GENERAL';
+    ws1.getCell(`A${r}`).font = {bold:true};
+    ws1.getCell(`C${r}`).value = totalAll;
+    ws1.getCell(`C${r}`).font = {bold:true};
+
+    ws1.getColumn(1).width = 6;
+    ws1.getColumn(2).width = 22;
+    ws1.getColumn(3).width = 12;
+    ws1.getColumn(4).width = 12;
+    ws1.getColumn(5).width = 12;
+
+    // ── Sheet 2: Matrice Mois x Dept ──
+    const ws2 = ewb.addWorksheet('Matrice Mois x Dept');
+    ws2.mergeCells('A1:P1');
+    ws2.getCell('A1').value = 'Repartition mensuelle par departement (% du mois)';
+    ws2.getCell('A1').font = {bold:true,size:14,color:{argb:'FF1F4E79'}};
+
+    const h3 = ws2.getRow(3);
+    h3.getCell(1).value = 'Mois'; h3.getCell(1).fill = hdrFill; h3.getCell(1).font = hdrFont; h3.getCell(1).border = border;
+    sortedDepts.forEach(([dept],i) => {
+        const c = h3.getCell(i+2);
+        c.value = dept + '\n' + (DEPT_NAMES[dept]||'').substring(0,12);
+        c.fill = hdrFill; c.font = hdrFont; c.border = border;
+        c.alignment = {horizontal:'center',wrapText:true};
+    });
+    const lastCol = sortedDepts.length + 2;
+    h3.getCell(lastCol).value = 'TOTAL';
+    h3.getCell(lastCol).fill = hdrFill; h3.getCell(lastCol).font = hdrFont; h3.getCell(lastCol).border = border;
+
+    let mRow = 4;
+    for (const month of monthsOrder) {
+        if (!monthTotal[month]) continue;
+        const row = ws2.getRow(mRow);
+        row.getCell(1).value = month.charAt(0).toUpperCase() + month.slice(1);
+        row.getCell(1).font = {bold:true}; row.getCell(1).border = border;
+        sortedDepts.forEach(([dept],i) => {
+            const c = row.getCell(i+2);
+            c.border = border;
+            const count = (monthDept[month]||{})[dept] || 0;
+            if (count > 0) {
+                const pv = count / monthTotal[month];
+                c.value = pv; c.numFmt = '0.0%';
+                if (pv > 0.20) {
+                    c.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FF2E75B6'}};
+                    c.font = {color:{argb:'FFFFFFFF'},bold:true};
+                } else if (pv > 0.10) {
+                    c.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FF9DC3E6'}};
+                } else if (pv > 0.05) {
+                    c.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFD6E4F0'}};
+                }
+            }
+        });
+        row.getCell(lastCol).value = monthTotal[month]; row.getCell(lastCol).border = border;
+        mRow++;
+    }
+
+    const totRow = ws2.getRow(mRow);
+    totRow.getCell(1).value = 'TOTAL ANNEE';
+    totRow.getCell(1).font = {bold:true,color:{argb:'FFFFFFFF'}};
+    totRow.getCell(1).fill = hdrFill; totRow.getCell(1).border = border;
+    sortedDepts.forEach(([dept,count],i) => {
+        const c = totRow.getCell(i+2);
+        c.value = count/totalField; c.numFmt = '0.0%';
+        c.font = {bold:true}; c.border = border;
+        c.fill = {type:'pattern',pattern:'solid',fgColor:{argb:'FFE2EFDA'}};
+    });
+    totRow.getCell(lastCol).value = totalField;
+    totRow.getCell(lastCol).font = {bold:true}; totRow.getCell(lastCol).border = border;
+
+    ws2.getColumn(1).width = 14;
+    for (let i = 2; i <= lastCol; i++) ws2.getColumn(i).width = 11;
+
+    // ── Sheet 3: Non identifies ──
+    const ws3 = ewb.addWorksheet('Non identifies');
+    ws3.getCell('A1').value = 'Creneaux sans departement identifie';
+    ws3.getCell('A1').font = {bold:true,size:14,color:{argb:'FF1F4E79'}};
+    ws3.getCell('A2').value = 'Mois'; ws3.getCell('A2').font = hdrFont; ws3.getCell('A2').fill = hdrFill;
+    ws3.getCell('B2').value = 'Contenu cellule'; ws3.getCell('B2').font = hdrFont; ws3.getCell('B2').fill = hdrFill;
+    let uRow = 3;
+    for (const v of visits) {
+        if (v.dept === null) {
+            ws3.getCell(`A${uRow}`).value = v.month;
+            ws3.getCell(`B${uRow}`).value = v.text;
+            uRow++;
+        }
+    }
+    ws3.getColumn(1).width = 14;
+    ws3.getColumn(2).width = 60;
+
+    const buffer = await ewb.xlsx.writeBuffer();
+    return buffer;
+}
+
+// ── UI ──
+let lastExcelBuffer = null;
+
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+const results = document.getElementById('results');
+const errorMsg = document.getElementById('errorMsg');
+
+uploadZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+uploadZone.addEventListener('dragover', (e) => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', (e) => {
+    e.preventDefault(); uploadZone.classList.remove('dragover');
+    if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+
+async function handleFile(file) {
+    if (!file.name.endsWith('.xlsx')) { showError('Fichier .xlsx requis'); return; }
+
+    uploadZone.classList.add('processing');
+    uploadZone.innerHTML = '<div class="spinner"></div><h2 style="margin-top:16px">Analyse en cours...</h2><p>Extraction des departements</p>';
+    errorMsg.classList.remove('show');
+    results.classList.remove('show');
+
+    try {
+        const data = await file.arrayBuffer();
+        const wb = XLSX.read(data, {type: 'array'});
+        const visits = processWorkbook(wb);
+
+        if (!visits.length) { showError('Aucune donnee trouvee'); resetUploadZone(); return; }
+
+        const deptCounts = {};
+        for (const v of visits) {
+            if (v.dept && v.dept !== 'ADMIN') deptCounts[v.dept] = (deptCounts[v.dept]||0) + 1;
+        }
+        const totalField = Object.values(deptCounts).reduce((a,b)=>a+b,0);
+        if (!totalField) { showError('Aucun departement identifie'); resetUploadZone(); return; }
+
+        const commercial = detectCommercial(deptCounts) || 'Non detecte';
+        const sorted = Object.entries(deptCounts).sort((a,b)=>b[1]-a[1]);
+        const identPct = Math.round(totalField / visits.length * 100);
+
+        // Generate Excel in background
+        lastExcelBuffer = await generateExcel(visits, commercial);
+
+        showResults({
+            commercial,
+            total: visits.length,
+            identified_pct: identPct,
+            departments: sorted.map(([code,count]) => ({
+                code, name: DEPT_NAMES[code]||code, count,
+                pct: Math.round(count/totalField*1000)/10,
+            })),
+        });
+    } catch (err) {
+        showError('Erreur: ' + err.message);
+        resetUploadZone();
+    }
+}
+
+function showResults(data) {
+    uploadZone.style.display = 'none';
+    const parts = data.commercial.split(' ');
+    document.getElementById('statsRow').innerHTML = `
+        <div class="stat-box highlight">
+            <div class="value">${parts[0]}</div>
+            <div class="label">${parts.slice(1).join(' ')}</div>
+        </div>
+        <div class="stat-box"><div class="value">${data.total}</div><div class="label">Creneaux total</div></div>
+        <div class="stat-box"><div class="value">${data.identified_pct}%</div><div class="label">Identifies</div></div>
+        <div class="stat-box"><div class="value">${data.departments.length}</div><div class="label">Departements</div></div>
+    `;
+    const maxCount = data.departments[0]?.count || 1;
+    document.getElementById('deptBody').innerHTML = data.departments.map(d => `
+        <tr>
+            <td><span class="dept-code">${d.code}</span></td>
+            <td>${d.name}</td>
+            <td style="font-weight:600">${d.count}</td>
+            <td><div class="bar-cell">
+                <div class="bar" style="width:${d.count/maxCount*100}%"></div>
+                <span class="bar-label">${d.pct}%</span>
+            </div></td>
+        </tr>`).join('');
+    results.classList.add('show');
+}
+
+document.getElementById('downloadBtn').addEventListener('click', () => {
+    if (!lastExcelBuffer) return;
+    const blob = new Blob([lastExcelBuffer], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'ANALYSE_TOURNEES.xlsx';
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a); URL.revokeObjectURL(url);
+});
+
+function showError(msg) { errorMsg.textContent = msg; errorMsg.classList.add('show'); }
+
+function resetUploadZone() {
+    uploadZone.classList.remove('processing');
+    uploadZone.innerHTML = `
+        <div class="upload-icon">📂</div>
+        <h2>Deposer le previsionnel de tournees</h2>
+        <p>Fichier .xlsx — glisser-deposer ou cliquer pour parcourir</p>
+        <input type="file" id="fileInput" accept=".xlsx">`;
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+        if (e.target.files[0]) handleFile(e.target.files[0]);
+    });
+}
+
+function resetUpload() {
+    results.classList.remove('show');
+    uploadZone.style.display = '';
+    resetUploadZone();
+    errorMsg.classList.remove('show');
+    lastExcelBuffer = null;
+}
+</script>
+</body>
+</html>
